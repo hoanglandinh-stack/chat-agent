@@ -1,0 +1,12 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - JWT_SECRET=change-me-in-production
+      - PORT=8080
+      - DATA_DIR=/app/data
+      - NODE_ENV=production

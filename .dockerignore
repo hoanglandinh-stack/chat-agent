@@ -1,0 +1,9 @@
+node_modules
+*/node_modules
+.git
+.gitignore
+data
+frontend/dist
+backend/dist
+*.md
+.agentbase/

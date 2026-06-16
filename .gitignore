@@ -1,0 +1,15 @@
+node_modules/
+*/node_modules/
+dist/
+*/dist/
+data/
+*.db
+.env
+.env.local
+
+.greennode.json
+.agentbase/
+
+# Claude Code local session artifacts
+agent-claude-new-session-*/
+.claude/settings.local.json
