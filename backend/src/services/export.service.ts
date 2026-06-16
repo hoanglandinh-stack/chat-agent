@@ -244,8 +244,9 @@ export interface TransformColumn {
 }
 export interface TransformConfig {
   format?: ExportFormat;
-  filename?: string;
+  filename?: string;                                            // hỗ trợ template {group} khi split
   filter?: { column: string | string[]; equals: string };      // chỉ giữ dòng khớp (cột có nhiều tên)
+  split_by?: string;                                            // (generic) tách mỗi giá trị cột này thành 1 file
   columns: TransformColumn[];
 }
 
@@ -304,6 +305,40 @@ export function applyTransform(
     }
     return out;
   });
+}
+
+// ── Tách nhiều file (generic) ─────────────────────────────────────────────────
+// Gom rows theo giá trị một cột (do skill chỉ định) → nhiều nhóm, mỗi nhóm 1 file.
+// indexColumn (nếu có) được đánh lại 1..n trong từng nhóm.
+export function splitRows(
+  rows: Record<string, unknown>[],
+  splitBy: string,
+  indexColumn?: string
+): { group: string; rows: Record<string, unknown>[] }[] {
+  const groups = new Map<string, Record<string, unknown>[]>();
+  for (const r of rows) {
+    const k = findRowKey(r, splitBy);
+    const g = k != null ? String(r[k] ?? '') : '';
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g)!.push(r);
+  }
+  return [...groups.entries()].map(([group, gr]) => ({
+    group,
+    rows: indexColumn
+      ? gr.map((r, i) => {
+          const idxKey = findRowKey(r, indexColumn) ?? indexColumn;
+          return { ...r, [idxKey]: i + 1 };
+        })
+      : gr,
+  }));
+}
+
+// Sinh tên file cho một nhóm: thay {group} trong template (hoặc nối hậu tố) + làm sạch.
+export function fileNameFor(template: string, group: string): string {
+  const name = template.includes('{group}')
+    ? template.replace('{group}', group)
+    : `${template}-${group}`;
+  return name.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'ket-qua';
 }
 
 // Fallback cuối: trích bảng GFM (markdown) lớn nhất trong nội dung → rows.

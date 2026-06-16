@@ -80,17 +80,19 @@ export function useChat() {
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
-      // File do backend sinh ra + nội dung "sạch" (đã gỡ khối JSON) — áp dụng khi kết thúc.
-      let generatedFile: { documentId: string; name: string } | undefined;
+      // File(s) do backend sinh ra + nội dung "sạch" (đã gỡ khối JSON) — áp dụng khi kết thúc.
+      const generatedFiles: { documentId: string; name: string }[] = [];
       let finalContent: string | undefined;
 
       const finish = () => {
         store.finalizeStream({
           content: finalContent,
-          documentIds: generatedFile ? [generatedFile.documentId] : undefined,
+          documentIds: generatedFiles.length ? generatedFiles.map((f) => f.documentId) : undefined,
         });
-        // Tự động tải file vừa sinh về máy (chỉ khi chat trực tiếp).
-        if (generatedFile) autoDownload(generatedFile.documentId, generatedFile.name, token);
+        // Auto-tải khi chỉ có 1 file; nhiều file thì hiện chip để bấm (trình duyệt hay chặn tải hàng loạt).
+        if (generatedFiles.length === 1) {
+          autoDownload(generatedFiles[0].documentId, generatedFiles[0].name, token);
+        }
       };
 
       while (true) {
@@ -117,7 +119,7 @@ export function useChat() {
               return;
             }
             if (data.file?.documentId) {
-              generatedFile = { documentId: data.file.documentId, name: data.file.name };
+              generatedFiles.push({ documentId: data.file.documentId, name: data.file.name });
             }
             if (typeof data.content === 'string') {
               finalContent = data.content;

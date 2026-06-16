@@ -128,6 +128,22 @@ For tabular tasks, the backend can build the result **entirely from the attached
 - Column names (`filter.column`, `from`, `derive.from`) accept a **list of candidate names** and match flexibly (e.g. `status_bank` ~ `Status (Bank)` ~ `status`).
 - A correct result has exactly the configured columns; a result with many extra columns means the model fallback ran (transform did not trigger).
 
+### Split into multiple files (`split_by`)
+
+Add `split_by` to the transform config to emit **one file per distinct value** of a column. The `filename` may contain `{group}`, and the `index` column (if any) is renumbered `1..n` per file. Fully generic — any skill can split by any column without code changes:
+
+```jsonc
+{
+  "format": "csv",
+  "filename": "ket-qua-{group}",   // → ket-qua-OP.csv, ket-qua-FMC.csv, ...
+  "split_by": "Bộ phận",
+  "filter": { /* ... */ },
+  "columns": [ /* ... */ ]
+}
+```
+
+The chat streams one `file` event per generated file and attaches them all to the message. The UI shows a chip per file (auto-download only when a single file is produced; multiple files are downloaded on click to avoid browser blocking). Omit `split_by` to produce a single file (backward-compatible).
+
 ### Installing the bundled GreenNode skills
 
 ```bash

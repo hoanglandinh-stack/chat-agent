@@ -19,10 +19,12 @@ import {
   applyTransform,
   EXPORT_FILE_TOOL,
   ExportSpec,
+  fileNameFor,
   findExportBlock,
   generateExportFile,
   specFromMarkdownTable,
   specFromToolArgs,
+  splitRows,
   stripExportBlock,
   stripFencedCode,
 } from '../services/export.service.js';
@@ -311,21 +313,41 @@ export async function chatRoutes(fastify: FastifyInstance): Promise<void> {
         }
 
         if (spec) {
-          const { buffer, mime, filename } = generateExportFile(spec);
-          const doc = await uploadDocument(buffer, filename, mime, req.user.sub);
-          generatedDocIds = [doc.id];
+          // Tách thành nhiều file nếu skill khai báo split_by (generic — không gắn với skill nào).
+          const splitCfg = transformConfigs.find((c) => c.split_by);
+          const splitBy = splitCfg?.split_by;
+          const indexCol = splitCfg?.columns?.find((c) => c.index)?.name;
+          const groups =
+            splitBy && spec.rows?.length
+              ? splitRows(spec.rows, splitBy, indexCol)
+              : [{ group: '', rows: spec.rows ?? [] }];
 
-          // Nội dung hiển thị: gỡ khối JSON (nếu có) + gỡ mọi code block để không lộ code cho người dùng.
-          let display = jsonFound ? stripExportBlock(fullContent, jsonFound.raw) : fullContent;
-          display = stripFencedCode(display);
-          assistantContent =
-            display ||
-            `✅ Đã tạo file kết quả **${doc.original_name}** (${spec.rows?.length ?? 0} dòng). Bấm để tải về.`;
+          const docNames: string[] = [];
+          const docIds: string[] = [];
+          for (const g of groups) {
+            if (!g.rows.length) continue;
+            const fname = splitBy ? fileNameFor(spec.filename, g.group) : spec.filename;
+            const { buffer, mime, filename } = generateExportFile({ ...spec, filename: fname, rows: g.rows });
+            const doc = await uploadDocument(buffer, filename, mime, req.user.sub);
+            docIds.push(doc.id);
+            docNames.push(doc.original_name);
+            reply.raw.write(
+              `data: ${JSON.stringify({ file: { documentId: doc.id, name: doc.original_name, mime: doc.mime_type, size: doc.size } })}\n\n`
+            );
+          }
 
-          reply.raw.write(
-            `data: ${JSON.stringify({ file: { documentId: doc.id, name: doc.original_name, mime: doc.mime_type, size: doc.size } })}\n\n`
-          );
-          reply.raw.write(`data: ${JSON.stringify({ content: assistantContent })}\n\n`);
+          if (docIds.length) {
+            generatedDocIds = docIds;
+            // Nội dung hiển thị: gỡ khối JSON (nếu có) + gỡ mọi code block để không lộ code.
+            let display = jsonFound ? stripExportBlock(fullContent, jsonFound.raw) : fullContent;
+            display = stripFencedCode(display);
+            const summary =
+              docIds.length > 1
+                ? `✅ Đã tạo ${docIds.length} file kết quả: ${docNames.join(', ')}. Bấm để tải về.`
+                : `✅ Đã tạo file kết quả **${docNames[0]}** (${groups[0]?.rows.length ?? 0} dòng). Bấm để tải về.`;
+            assistantContent = display || summary;
+            reply.raw.write(`data: ${JSON.stringify({ content: assistantContent })}\n\n`);
+          }
         }
       } catch {
         // Lỗi sinh file không được làm hỏng câu trả lời — giữ nguyên nội dung gốc.
